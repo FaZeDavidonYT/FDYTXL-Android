@@ -18,6 +18,7 @@ jobs:
   deploy:
     name: Test and deploy dedicated notifications codebase
     runs-on: ubuntu-24.04
+
     permissions:
       contents: read
       id-token: write
@@ -47,20 +48,35 @@ jobs:
           npm test
           npm run check
 
-      - name: Authenticate to Google Cloud with short-lived GitHub OIDC
+      - name: Authenticate to Google Cloud with GitHub OIDC
+        id: google-auth
         uses: google-github-actions/auth@v2
         with:
           workload_identity_provider: ${{ secrets.FDYTXL_GCP_WIF_PROVIDER }}
           service_account: ${{ secrets.FDYTXL_GCP_DEPLOY_SA_EMAIL }}
           project_id: fdytxl
+          token_format: access_token
           create_credentials_file: true
           export_environment_variables: true
 
-      - name: Pin Node.js 24.18.0 for Firebase CLI
+      - name: Verify Google access token
+        env:
+          ACCESS_TOKEN: ${{ steps.google-auth.outputs.access_token }}
+        shell: bash
+        run: |
+          test -n "$ACCESS_TOKEN"
+          echo "Google access token received successfully."
+
+      - name: Install Node.js 24.18.0 for Firebase CLI
         uses: actions/setup-node@v4
         with:
           node-version: '24.18.0'
 
-      - name: Deploy only the FDYTXL notifications codebase
+      - name: Deploy FDYTXL notifications to Firebase
         working-directory: firebase-notifications
-        run: npx --yes firebase-tools@15.37.0 deploy --only functions:fdytxl-notifications --project fdytxl --non-interactive
+        run: |
+          npx --yes firebase-tools@15.37.0 deploy \
+            --only functions:fdytxl-notifications \
+            --project fdytxl \
+            --non-interactive \
+            --debug
