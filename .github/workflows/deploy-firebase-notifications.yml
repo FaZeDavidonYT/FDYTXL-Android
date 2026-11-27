@@ -16,9 +16,8 @@ concurrency:
 
 jobs:
   deploy:
-    name: Test and deploy dedicated notifications codebase
+    name: Test and deploy FDYTXL notifications
     runs-on: ubuntu-24.04
-
     permissions:
       contents: read
       id-token: write
@@ -32,23 +31,27 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Extract checked-in Firebase server ZIP
-        shell: bash
+      - name: Extract notification server ZIP
         run: |
-          test -f FDYTXL-Firebase-Notifications-Server.zip
           mkdir -p firebase-notifications
           unzip -q -o FDYTXL-Firebase-Notifications-Server.zip -d firebase-notifications
           test -f firebase-notifications/firebase.json
           test -f firebase-notifications/functions/index.js
 
-      - name: Install and run server tests
+      - name: Give notifications their own codebase
+        working-directory: firebase-notifications
+        run: |
+          node -e "const fs=require('fs'); const p='firebase.json'; const j=JSON.parse(fs.readFileSync(p,'utf8')); if (!Array.isArray(j.functions)) throw new Error('Firebase functions configuration missing'); for (const f of j.functions) f.codebase='fdytxl-owner-notifications'; fs.writeFileSync(p,JSON.stringify(j,null,2)+'\n');"
+          cat firebase.json
+
+      - name: Test notification server
         working-directory: firebase-notifications/functions
         run: |
           npm install --no-audit --no-fund
           npm test
           npm run check
 
-      - name: Authenticate to Google Cloud with GitHub OIDC
+      - name: Authenticate to Google Cloud
         id: google-auth
         uses: google-github-actions/auth@v2
         with:
@@ -59,24 +62,21 @@ jobs:
           create_credentials_file: true
           export_environment_variables: true
 
-      - name: Verify Google access token
+      - name: Verify Google access
         env:
           ACCESS_TOKEN: ${{ steps.google-auth.outputs.access_token }}
-        shell: bash
-        run: |
-          test -n "$ACCESS_TOKEN"
-          echo "Google access token received successfully."
+        run: test -n "$ACCESS_TOKEN"
 
-      - name: Install Node.js 24.18.0 for Firebase CLI
+      - name: Install Node.js 24.18.0
         uses: actions/setup-node@v4
         with:
           node-version: '24.18.0'
 
-      - name: Deploy FDYTXL notifications to Firebase
+      - name: Deploy FDYTXL owner notifications
         working-directory: firebase-notifications
         run: |
           npx --yes firebase-tools@15.37.0 deploy \
-            --only functions:fdytxl-notifications \
+            --only functions:fdytxl-owner-notifications \
             --project fdytxl \
             --non-interactive \
             --debug
