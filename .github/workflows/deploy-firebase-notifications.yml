@@ -1,0 +1,60 @@
+name: Deploy FDYTXL Firebase Notifications
+
+on:
+  push:
+    branches: [FaZeDavidonYT-patch-1]
+    paths:
+      - 'FDYTXL-Firebase-Notifications-Server.zip'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fdytxl-firebase-notifications
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Test and deploy dedicated notifications codebase
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Read FDYTXL repository
+        uses: actions/checkout@v4
+
+      - name: Install Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Extract checked-in Firebase server ZIP
+        shell: bash
+        run: |
+          test -f FDYTXL-Firebase-Notifications-Server.zip
+          mkdir -p firebase-notifications
+          unzip -q -o FDYTXL-Firebase-Notifications-Server.zip -d firebase-notifications
+          test -f firebase-notifications/firebase.json
+          test -f firebase-notifications/functions/index.js
+
+      - name: Install and run server tests
+        working-directory: firebase-notifications/functions
+        run: |
+          npm install --no-audit --no-fund
+          npm test
+          npm run check
+
+      - name: Authenticate to Google Cloud with short-lived GitHub OIDC
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.FDYTXL_GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.FDYTXL_GCP_DEPLOY_SA_EMAIL }}
+          project_id: fdytxl
+          create_credentials_file: true
+          export_environment_variables: true
+
+      - name: Deploy only the FDYTXL notifications codebase
+        working-directory: firebase-notifications
+        run: npx --yes firebase-tools@15.33.0 deploy --only functions:fdytxl-notifications --project fdytxl --non-interactive
