@@ -21,6 +21,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
+
     steps:
       - name: Read FDYTXL repository
         uses: actions/checkout@v4
@@ -55,6 +56,11 @@ jobs:
           create_credentials_file: true
           export_environment_variables: true
 
+      - name: Pin Node.js 24.18.0 for Firebase CLI
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24.18.0'
+
       - name: Deploy only the FDYTXL notifications codebase
         working-directory: firebase-notifications
-        run: npx --yes firebase-tools@15.33.0 deploy --only functions:fdytxl-notifications --project fdytxl --non-interactive
+        run: npx --yes firebase-tools@15.37.0 deploy --only functions:fdytxl-notifications --project fdytxl --non-interactive
